@@ -36,7 +36,7 @@ MP4 的音轨也能播放。AAC 音轨解码后混成单声道并重采样，和
 
 ## 安装
 
-把构建产物 `build/libs/photoparticles-0.9.2.jar` 放进 `.minecraft/mods` 就行，Fabric API 也要在里面。
+把构建产物 `build/libs/photoparticles-0.10.0.jar` 放进 `.minecraft/mods` 就行，Fabric API 也要在里面。
 
 ## 自己构建
 

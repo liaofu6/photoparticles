@@ -45,8 +45,10 @@ public final class WebAutoRefresh {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || minecraft.player == null) {
             clearAll();
+            WebCapture.closeIfIdle(30000L);
             return;
         }
+        WebCapture.closeIfIdle(60000L);
         if (++ticks % CHECK_INTERVAL_TICKS != 0 || LAST_CAPTURE.isEmpty()) {
             return;
         }

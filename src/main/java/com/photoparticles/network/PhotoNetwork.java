@@ -31,6 +31,10 @@ public final class PhotoNetwork {
         PayloadTypeRegistry.serverboundPlay()
                 .register(VideoRequestPayload.TYPE, VideoRequestPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay()
+                .register(WebImageRequestPayload.TYPE, WebImageRequestPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay()
+                .registerLarge(WebImageDataPayload.TYPE, WebImageDataPayload.CODEC, MAX_ALBUM_BYTES);
+        PayloadTypeRegistry.serverboundPlay()
                 .register(StylePayload.TYPE, StylePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay()
                 .register(VideoControlPayload.TYPE, VideoControlPayload.CODEC);
@@ -60,6 +64,11 @@ public final class PhotoNetwork {
         ServerPlayNetworking.registerGlobalReceiver(VideoRequestPayload.TYPE, (payload, context) -> {
             ServerPlayer player = context.player();
             context.server().execute(() -> handleVideoRequest(player, payload));
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(WebImageRequestPayload.TYPE, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> handleWebImageRequest(player, payload));
         });
 
         ServerPlayNetworking.registerGlobalReceiver(StylePayload.TYPE, (payload, context) -> {
@@ -98,6 +107,20 @@ public final class PhotoNetwork {
             photo.setStyle(payload.style());
         } else if (blockEntity instanceof com.photoparticles.block.VideoBlockEntity video) {
             video.setStyle(payload.style());
+        }
+    }
+
+    private static void handleWebImageRequest(ServerPlayer player, WebImageRequestPayload payload) {
+        if (player.distanceToSqr(
+                payload.pos().getX() + 0.5D,
+                payload.pos().getY() + 0.5D,
+                payload.pos().getZ() + 0.5D) > MAX_REQUEST_DISTANCE_SQR) {
+            return;
+        }
+        BlockEntity blockEntity = player.level().getBlockEntity(payload.pos());
+        if (blockEntity instanceof com.photoparticles.block.WebBlockEntity web && web.hasImage()) {
+            ServerPlayNetworking.send(player, new WebImageDataPayload(payload.pos(), web.getImageVersion(),
+                    web.getWidth(), web.getHeight(), web.getPixels()));
         }
     }
 

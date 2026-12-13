@@ -3,6 +3,7 @@ package com.photoparticles.client;
 import com.photoparticles.block.PhotoBlockEntities;
 import com.photoparticles.client.render.PhotoBlockRenderer;
 import com.photoparticles.client.render.VideoBlockRenderer;
+import com.photoparticles.client.render.WebBlockRenderer;
 import com.photoparticles.client.video.VideoJobs;
 import com.photoparticles.client.video.VideoTranscoder;
 import com.photoparticles.network.VideoDataPayload;
@@ -41,7 +42,8 @@ public class PhotoParticlesClient implements ClientModInitializer {
     public void onInitializeClient() {
         BlockEntityRenderers.register(PhotoBlockEntities.PHOTO_BLOCK_ENTITY, context -> new PhotoBlockRenderer());
         BlockEntityRenderers.register(PhotoBlockEntities.VIDEO_BLOCK_ENTITY, context -> new VideoBlockRenderer());
-        registerWebRenderer();
+        BlockEntityRenderers.register(PhotoBlockEntities.WEB_BLOCK_ENTITY, context -> new WebBlockRenderer());
+        registerWebImageReceiver();
 
         ClientPlayNetworking.registerGlobalReceiver(VideoDataPayload.TYPE, (payload, context) ->
                 context.client().execute(() -> {
@@ -66,6 +68,11 @@ public class PhotoParticlesClient implements ClientModInitializer {
                 (world, chunk) -> {
                     com.photoparticles.client.audio.VideoAudioPlayer.untrackChunk(chunk);
                     com.photoparticles.client.web.WebAutoRefresh.untrackChunk(chunk);
+                    for (BlockPos pos : chunk.getBlockEntities().keySet()) {
+                        PhotoBlockRenderer.release(pos);
+                        VideoBlockRenderer.release(pos);
+                        com.photoparticles.client.render.WebBlockRenderer.release(pos);
+                    }
                 });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -75,11 +82,12 @@ public class PhotoParticlesClient implements ClientModInitializer {
         });
     }
 
-    /** 网页方块复用照片渲染器：像素存储和绘制方式完全一样。 */
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static void registerWebRenderer() {
-        BlockEntityRenderers.register(PhotoBlockEntities.WEB_BLOCK_ENTITY,
-                context -> (net.minecraft.client.renderer.blockentity.BlockEntityRenderer) new PhotoBlockRenderer());
+    /** 网页截图按需下发，收到后进客户端缓存，渲染器下一次绘制就能用上。 */
+    private static void registerWebImageReceiver() {
+        ClientPlayNetworking.registerGlobalReceiver(
+                com.photoparticles.network.WebImageDataPayload.TYPE, (payload, context) ->
+                        context.client().execute(() -> WebImageCache.put(payload.pos(), payload.version(),
+                                payload.width(), payload.height(), payload.pixels())));
     }
 
     public static void openWebScreen(BlockPos pos) {

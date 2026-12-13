@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0
+
+- Performance pass for the Web Block.
+
+- Page captures are no longer sent inside block/chunk update packets. The block only syncs its URL, size and a version number; clients request the picture once and cache it, which removes the big packets that made walking around stutter.
+
+- The headless browser now starts with background networking, component updates, crash reporting and pings disabled, a single renderer process and a 256 MB JS heap cap.
+
+- The browser is closed automatically after 60 seconds without captures (30 seconds when leaving the world), so it no longer sits in memory all session.
+
+- Block textures now release with their chunk instead of accumulating for the whole session.
+
 ## 0.9.2
 
 - Fixed Web Block uploads being stored as 0×0. Frame validation still used the photo limit of 384 px, so any capture wider than that was rejected and the block ended up empty; the frame limit is now 1024 px while photo uploads keep their own 384 px limit.
@@ -105,6 +117,18 @@
 ***
 
 # 更新日志
+
+## 0.10.0
+
+- 网页方块性能优化。
+
+- 截图不再塞进方块/区块同步包。方块只同步网址、尺寸和版本号，客户端需要时单独请求一次并缓存，走路加载区块时不再被大包拖慢。
+
+- 无头浏览器启动参数精简：关闭后台联网、组件更新、崩溃上报和 pings，限制为单渲染进程、JS 堆上限 256 MB。
+
+- 连续 60 秒没有抓图就自动关闭浏览器（离开世界后 30 秒），不再整局常驻内存。
+
+- 方块纹理现在随区块卸载一起释放，不会整局累积。
 
 ## 0.9.2
 

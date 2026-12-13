@@ -85,12 +85,16 @@ public class WebBlockScreen extends Screen {
                 .bounds(startX + (buttonWidth + gap) * 2, buttonY, buttonWidth, 20).build());
 
         if (web != null && !web.getUrl().isEmpty()) {
-            this.status = Component.literal("上次画面 " + web.getWidth() + " x " + web.getHeight() + "，可刷新重抓");
-            if (web.hasImage()) {
-                this.pixels = web.getPixels().clone();
-                this.imageWidth = web.getWidth();
-                this.imageHeight = web.getHeight();
+            this.status = Component.literal("上次画面 " + web.getImageWidth() + " x " + web.getImageHeight()
+                    + "，可刷新重抓");
+            WebImageCache.Entry cached = WebImageCache.get(this.pos);
+            if (cached != null && cached.version() == web.getImageVersion()) {
+                this.pixels = cached.pixels().clone();
+                this.imageWidth = cached.width();
+                this.imageHeight = cached.height();
                 this.buildPreview();
+            } else if (web.getImageWidth() > 0) {
+                WebImageCache.request(this.pos);
             }
         }
     }

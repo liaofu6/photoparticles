@@ -41,6 +41,7 @@ public final class WebCapture {
     private static CdpConnection connection;
     private static volatile boolean unsupported;
     private static volatile String lastError = "";
+    private static volatile long lastUsed = System.currentTimeMillis();
 
     private WebCapture() {
     }
@@ -66,14 +67,33 @@ public final class WebCapture {
         int height = Math.max(144, Math.min(1024, viewportHeight));
         double fraction = Math.max(0.0D, Math.min(1.0D, scrollFraction));
         return CompletableFuture.supplyAsync(() -> {
+            lastUsed = System.currentTimeMillis();
             try {
                 return captureNow(url, width, height, fraction);
             } catch (Throwable e) {
                 lastError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                 PhotoParticlesMod.LOGGER.error("web capture failed: " + url, e);
                 throw new RuntimeException(lastError, e);
+            } finally {
+                lastUsed = System.currentTimeMillis();
             }
         }, WORKER);
+    }
+
+    /** 一段时间没抓图就把浏览器关掉，别让无头进程一直占内存。 */
+    public static void closeIfIdle(long idleMillis) {
+        if (connection == null && process == null) {
+            return;
+        }
+        if (System.currentTimeMillis() - lastUsed < idleMillis) {
+            return;
+        }
+        synchronized (LOCK) {
+            if (connection != null && System.currentTimeMillis() - lastUsed < idleMillis) {
+                return;
+            }
+            closeBrowser();
+        }
     }
 
     private static Result captureNow(String url, int width, int height, double fraction) throws Exception {
@@ -205,6 +225,17 @@ public final class WebCapture {
         command.add("--no-default-browser-check");
         command.add("--disable-extensions");
         command.add("--disable-sync");
+        // 关掉后台服务，别让无头实例在游戏旁边常驻一堆网络/索引进程
+        command.add("--disable-background-networking");
+        command.add("--disable-component-update");
+        command.add("--disable-default-apps");
+        command.add("--disable-breakpad");
+        command.add("--disable-domain-reliability");
+        command.add("--disable-client-side-phishing-detection");
+        command.add("--metrics-recording-only");
+        command.add("--no-pings");
+        command.add("--renderer-process-limit=1");
+        command.add("--js-flags=--max-old-space-size=256");
         command.add("--remote-debugging-port=" + port);
         command.add("--user-data-dir=" + profile.toAbsolutePath());
         command.add("about:blank");

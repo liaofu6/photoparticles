@@ -71,9 +71,6 @@ public class PhotoBlockRenderer implements BlockEntityRenderer<PhotoBlockEntity,
         state.intervalTicks = Math.max(1, blockEntity.getIntervalTicks());
         state.facing = blockEntity.getFacing();
         state.style = blockEntity.getStyle();
-        if (blockEntity instanceof com.photoparticles.block.WebBlockEntity) {
-            com.photoparticles.client.web.WebAutoRefresh.track(state.pos);
-        }
     }
 
     @Override
@@ -177,6 +174,19 @@ public class PhotoBlockRenderer implements BlockEntityRenderer<PhotoBlockEntity,
                 | (argb & 0xFF) << 16
                 | ((argb >>> 8) & 0xFF) << 8
                 | ((argb >>> 16) & 0xFF);
+    }
+
+    /** 区块卸载时释放纹理，避免长时间游戏后显存被旧图占满。 */
+    public static void release(BlockPos pos) {
+        java.util.List<TextureEntry> list = TEXTURES.remove(pos);
+        if (list == null) {
+            return;
+        }
+        for (TextureEntry entry : list) {
+            if (entry != null) {
+                entry.texture.close();
+            }
+        }
     }
 
     private record TextureEntry(Identifier id, DynamicTexture texture, int[] pixels, int width, int height) {

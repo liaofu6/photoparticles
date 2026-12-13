@@ -306,6 +306,15 @@ public class VideoBlockRenderer implements BlockEntityRenderer<VideoBlockEntity,
         return (int) (a / count) << 24 | (int) (r / count) << 16 | (int) (g / count) << 8 | (int) (b / count);
     }
 
+    /** 区块卸载时释放纹理与缓存。 */
+    public static void release(BlockPos pos) {
+        VideoTexture video = CACHE.remove(pos);
+        if (video != null) {
+            video.texture.close();
+        }
+        LOADING.remove(pos);
+    }
+
     private static final class VideoTexture {
         final String source;
         final byte[] data;

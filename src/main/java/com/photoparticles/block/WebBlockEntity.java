@@ -18,6 +18,11 @@ public class WebBlockEntity extends PhotoBlockEntity {
     /** 0 表示只手动刷新。 */
     private int refreshSeconds;
     private int renderWidth = 512;
+    /** 画面版本号，客户端据此判断缓存是否过期。 */
+    private int imageVersion;
+    /** 画面尺寸单独存一份：像素数据不走同步包，客户端仍要知道画面多大。 */
+    private int imageWidth;
+    private int imageHeight;
 
     public WebBlockEntity(BlockPos pos, BlockState state) {
         super(PhotoBlockEntities.WEB_BLOCK_ENTITY, pos, state);
@@ -30,6 +35,9 @@ public class WebBlockEntity extends PhotoBlockEntity {
         output.putInt("ScrollPermille", scrollPermille);
         output.putInt("RefreshSeconds", refreshSeconds);
         output.putInt("RenderWidth", renderWidth);
+        output.putInt("ImageVersion", imageVersion);
+        output.putInt("ImageWidth", imageWidth);
+        output.putInt("ImageHeight", imageHeight);
     }
 
     @Override
@@ -39,6 +47,34 @@ public class WebBlockEntity extends PhotoBlockEntity {
         scrollPermille = Math.max(0, Math.min(1000, input.getIntOr("ScrollPermille", 0)));
         refreshSeconds = Math.max(0, Math.min(3600, input.getIntOr("RefreshSeconds", 0)));
         renderWidth = clampWidth(input.getIntOr("RenderWidth", 512));
+        imageVersion = input.getIntOr("ImageVersion", 0);
+        imageWidth = input.getIntOr("ImageWidth", 0);
+        imageHeight = input.getIntOr("ImageHeight", 0);
+    }
+
+    /**
+     * 同步包只带元信息。截图动辄几十万个像素，跟着区块包和方块更新包走会明显拖慢游戏，
+     * 客户端需要画面时再单独请求。
+     */
+    @Override
+    public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider registries) {
+        net.minecraft.nbt.CompoundTag tag = super.getUpdateTag(registries);
+        for (int i = 0; i < PhotoBlockEntity.MAX_FRAMES; i++) {
+            tag.remove("FramePixels" + i);
+        }
+        return tag;
+    }
+
+    public int getImageVersion() {
+        return imageVersion;
+    }
+
+    public int getImageWidth() {
+        return imageWidth;
+    }
+
+    public int getImageHeight() {
+        return imageHeight;
     }
 
     public String getUrl() {
@@ -64,6 +100,11 @@ public class WebBlockEntity extends PhotoBlockEntity {
         this.scrollPermille = Math.max(0, Math.min(1000, newScrollPermille));
         this.refreshSeconds = Math.max(0, Math.min(3600, newRefreshSeconds));
         this.renderWidth = clampWidth(newRenderWidth);
+        this.imageVersion = this.level != null && this.level.getRandom() != null
+                ? this.level.getRandom().nextInt()
+                : (int) System.nanoTime();
+        this.imageWidth = width;
+        this.imageHeight = height;
         super.setImage(width, height, pixels, newFacing, newStyle);
     }
 
