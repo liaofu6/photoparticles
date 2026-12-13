@@ -59,6 +59,10 @@ public class VideoBlock extends BaseEntityBlock {
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
                                                BlockHitResult hitResult) {
+        if (level.isClientSide() && player.isSecondaryUseActive()) {
+            com.photoparticles.client.PhotoParticlesClient.toggleVideoPause(pos);
+            return InteractionResult.SUCCESS;
+        }
         openScreen(level, pos);
         return InteractionResult.SUCCESS;
     }

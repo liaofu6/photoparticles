@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.9.0
+
+- New Web Block: right-click, type a URL, and the page is rendered by a real Chromium engine and shown on the block.
+
+- Rendering goes through the system Edge/Chrome in headless mode over the DevTools protocol (no bundled engine, no extra download). Scroll position, wait-for-load and screenshot capture are all driven explicitly.
+
+- The screen has a URL field plus scroll position, refresh interval and render width sliders (192–1024 px, adjustable), a preview, and a "Refresh Preview" button.
+
+- "Manual + auto refresh": set a refresh interval (0–60 s) and any nearby client with a browser re-captures the page automatically; 0 means manual only.
+
+- Captured pixels are stored in the block and synced, so players without a browser still see the page.
+
+- URLs are unrestricted in principle (http, https, file, about); the browser is started with an isolated temporary profile.
+
+## 0.8.0
+
+- Video Block can play the audio track of an MP4. AAC audio is decoded with the bundled JAAD decoder, downmixed to mono and resampled so it lines up with the 10 fps picture.
+
+- Audio is uploaded and stored with the block (up to 2 MB), so every nearby player hears it, not just the one who picked the file.
+
+- Each client plays the sound locally with distance falloff up to 32 blocks, follows the playhead, and stops when the block is paused, removed or out of range.
+
+- Speed changes try to follow via the mixer's sample-rate control; when the mixer does not support it the audio keeps its original speed.
+
+- GIFs and MP4s without an AAC track simply play silently, and runtimes without a sound mixer keep the video working.
+
+## 0.7.0
+
+- Video Block gets playback controls: pause/resume, loop on/off, and restart from the first frame.
+
+- A speed slider (25–400%) changes playback speed without making the picture jump, because the playhead is re-anchored when the speed changes.
+
+- Sneak + right-click a Video Block to pause or resume it on the spot.
+
+- Playback state (speed, loop, pause, playhead) is saved and synced, so every player sees the same frame.
+
+## 0.6.0
+
+- Photo Block can hold an album of up to 8 pictures and cycle through them, like a slideshow.
+
+- "Add to Album" queues the picture being edited; "Clear Album" empties the queue. Sending with a non-empty album uploads the whole album at once.
+
+- A new "interval" slider sets the switch time from 1 to 20 seconds.
+
+- Each frame keeps its own textures on the client, so switching frames does not re-decode or re-upload anything.
+
+- Old single-picture worlds still load: the legacy width/height/pixels fields are read as a one-frame album.
+
+## 0.5.0
+
+- The Photo Block screen can rotate the picture 90° left or right, flip it horizontally or vertically, and crop it by dragging a box on the preview.
+
+- Eyedropper transparency: click a colour in the preview and every pixel close to it becomes transparent, which is handy for knocking out a flat background.
+
+- "Reset" restores the picture to the file as decoded, before any edits.
+
+## 0.4.0
+
+- Photo and Video Blocks share a display style: brightness, opacity, scale, horizontal offset and vertical offset.
+
+- The upload screen shows five sliders under the preview. Click a track to set a value, scroll over it to fine-tune.
+
+- "Apply Style" updates a placed block without uploading the picture again.
+
+- Display orientation is now saved with the block entity, so it survives a world reload for every player.
+
 ## 0.2.0
 
 - Photos are now decoded up to 384 px on the longest side and drawn at 144 px per block, so the same picture is sharper without getting bigger in the world.
@@ -27,6 +93,72 @@
 ***
 
 # 更新日志
+
+## 0.9.0
+
+- 新增网页方块：右键打开界面填网址，页面由真实 Chromium 内核渲染后显示在方块上。
+
+- 渲染走系统自带的 Edge/Chrome 无头模式，通过 DevTools 协议控制，不打包内核、不用额外下载；滚动位置、等待加载、截图都是显式控制的。
+
+- 界面提供网址输入框，以及滚动位置、刷新间隔、渲染宽度（192–1024 px，可调）三条滑杆，带预览和“刷新预览”按钮。
+
+- 手动 + 自动刷新：刷新间隔设 0–60 秒后，附近任意有浏览器的客户端会按间隔自动重新截图；设 0 就是只手动刷新。
+
+- 截图存进方块并同步，没有浏览器的玩家也能看到页面。
+
+- 网址原则上不限制（http、https、file、about），浏览器用独立的临时配置目录启动。
+
+## 0.8.0
+
+- 视频方块能播放 MP4 的音轨。AAC 音轨用内置的 JAAD 解码器解出，混成单声道并重采样，时间轴和 10 fps 的画面对齐。
+
+- 音频会随方块的视频数据一起上传并保存（上限 2 MB），附近所有玩家都听得到，不只是选文件的人。
+
+- 声音由每个客户端本地播放，32 格内按距离衰减，跟随播放头；方块暂停、被拆掉或走远就停。
+
+- 变速时尝试通过混音器的采样率控制跟随；混音器不支持时音频保持原速。
+
+- GIF 和没有 AAC 音轨的 MP4 就是静音播放，没有音频输出的运行环境也不影响视频。
+
+## 0.7.0
+
+- 视频方块新增播放控制：暂停/继续、循环开关、从头播放。
+
+- 新增播放速度滑杆（25–400%），变速时会把播放位置重新锚定，画面不会跳帧。
+
+- 潜行右键视频方块可以直接暂停/继续。
+
+- 播放状态（速度、循环、暂停、播放位置）会随方块保存并同步，所有玩家看到的帧一致。
+
+## 0.6.0
+
+- 照片方块支持相册，最多存 8 张图，按设定间隔轮播，像个幻灯片。
+
+- “加入相册”把当前编辑好的图排进队列，“清空相册”清空队列；相册不为空时点发送会上传整个相册。
+
+- 新增“切换间隔”滑杆，1 到 20 秒。
+
+- 客户端每帧单独持有纹理，切换画面时不用重新解码或重新上传。
+
+- 旧的单图存档还能正常读：老的宽高/像素字段会当成只有一帧的相册。
+
+## 0.5.0
+
+- 照片方块界面支持把图片左转/右转 90°、水平或垂直翻转，在预览上拖框即可裁剪。
+
+- 吸管去色：点一下预览里的颜色，接近它的像素都会变透明，去纯色背景很方便。
+
+- “重置”把图片还原成刚解码出来的原图，撤销所有编辑。
+
+## 0.4.0
+
+- 照片方块和视频方块共用一套显示样式：亮度、不透明度、缩放、水平偏移、垂直偏移。
+
+- 上传界面在预览下方提供五个滑杆，点轨道设值，滚轮微调。
+
+- “应用样式”可以在不重传图片的情况下更新已放置的方块。
+
+- 显示朝向现在会随方块实体一起保存，重进世界后所有玩家看到的朝向都一致。
 
 ## 0.2.0
 

@@ -78,7 +78,8 @@ public final class VideoJobs {
         PhotoParticlesClient.notifyPlayer("开始解析视频，可以关掉界面");
         PhotoParticlesClient.runAsync(() -> {
             try {
-                byte[] blob = VideoTranscoder.transcode(file, job::update);
+                VideoTranscoder.Result result = VideoTranscoder.transcode(file, job::update);
+                byte[] blob = result.video();
                 if (blob == null) {
                     job.finish("解析失败，换个小一点的视频试试");
                     return;
@@ -87,14 +88,16 @@ public final class VideoJobs {
                     job.finish("视频数据超过上限，换短一点的视频");
                     return;
                 }
+                byte[] audio = result.audio();
                 Minecraft.getInstance().execute(() -> {
                     if (Minecraft.getInstance().getConnection() == null) {
                         job.finish("连接已断开");
                         return;
                     }
                     ClientPlayNetworking.send(
-                            new VideoSourcePayload(pos, file.getAbsolutePath(), blob));
-                    job.finish("视频已上传 " + String.format("%.2f", blob.length / 1048576.0D) + " MB");
+                            new VideoSourcePayload(pos, file.getAbsolutePath(), blob, audio));
+                    job.finish("视频已上传 " + String.format("%.2f", blob.length / 1048576.0D) + " MB"
+                            + (audio == null ? "（无音轨）" : "（含音频）"));
                 });
             } catch (Throwable e) {
                 String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();

@@ -11,7 +11,7 @@ import net.minecraft.core.BlockPos;
  * 视频不再塞进方块同步包，而是按需向服务端索要。
  */
 public final class VideoDataCache {
-    public record Entry(int version, byte[] data) {
+    public record Entry(int version, byte[] data, byte[] audio) {
     }
 
     private static final Map<BlockPos, Entry> DATA = new ConcurrentHashMap<>();
@@ -25,8 +25,8 @@ public final class VideoDataCache {
         return DATA.get(pos);
     }
 
-    public static void put(BlockPos pos, int version, byte[] data) {
-        DATA.put(pos, new Entry(version, data));
+    public static void put(BlockPos pos, int version, byte[] data, byte[] audio) {
+        DATA.put(pos, new Entry(version, data, audio == null ? new byte[0] : audio));
     }
 
     public static void request(BlockPos pos) {

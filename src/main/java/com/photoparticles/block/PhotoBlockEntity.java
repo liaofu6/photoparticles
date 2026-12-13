@@ -1,5 +1,7 @@
 package com.photoparticles.block;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -14,38 +16,78 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 public class PhotoBlockEntity extends BlockEntity {
     public static final int MAX_SIDE = 384;
+    public static final int MAX_FRAMES = 8;
+    public static final int MIN_INTERVAL_TICKS = 20;
+    public static final int MAX_INTERVAL_TICKS = 400;
     private static final int[] EMPTY = new int[0];
 
-    private int width;
-    private int height;
-    private int[] pixels = EMPTY;
+    /** 一帧画面。多帧按 intervalTicks 轮播，单张图片就是只有一帧的相册。 */
+    public record Frame(int width, int height, int[] pixels) {
+        public boolean isValid() {
+            return width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE
+                    && pixels != null && pixels.length == width * height;
+        }
+    }
+
+    private final List<Frame> frames = new ArrayList<>();
+    private int intervalTicks = 60;
     private int facing = Direction.SOUTH.get2DDataValue();
+    private MediaStyle style = MediaStyle.DEFAULT;
     private long lastParticleTick = Long.MIN_VALUE;
 
     public PhotoBlockEntity(BlockPos pos, BlockState state) {
-        super(PhotoBlockEntities.PHOTO_BLOCK_ENTITY, pos, state);
+        this(PhotoBlockEntities.PHOTO_BLOCK_ENTITY, pos, state);
+    }
+
+    protected PhotoBlockEntity(net.minecraft.world.level.block.entity.BlockEntityType<?> type,
+                               BlockPos pos, BlockState state) {
+        super(type, pos, state);
     }
 
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
-        output.putInt("Width", width);
-        output.putInt("Height", height);
-        output.putIntArray("Pixels", pixels);
+        output.putInt("FrameCount", frames.size());
+        output.putInt("IntervalTicks", intervalTicks);
+        for (int i = 0; i < frames.size(); i++) {
+            Frame frame = frames.get(i);
+            output.putInt("FrameWidth" + i, frame.width());
+            output.putInt("FrameHeight" + i, frame.height());
+            output.putIntArray("FramePixels" + i, frame.pixels());
+        }
+        output.putInt("Facing", facing);
+        style.write(output);
     }
 
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
-        width = input.getIntOr("Width", 0);
-        height = input.getIntOr("Height", 0);
-        pixels = input.getIntArray("Pixels").orElse(EMPTY);
+        frames.clear();
+        intervalTicks = clampInterval(input.getIntOr("IntervalTicks", 60));
         facing = input.getIntOr("Facing", Direction.SOUTH.get2DDataValue()) & 3;
-        if (width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE
-                || pixels.length != width * height) {
-            width = 0;
-            height = 0;
-            pixels = EMPTY;
+        style = MediaStyle.read(input);
+
+        int count = input.getIntOr("FrameCount", -1);
+        if (count >= 0) {
+            int limit = Math.min(count, MAX_FRAMES);
+            for (int i = 0; i < limit; i++) {
+                int width = input.getIntOr("FrameWidth" + i, 0);
+                int height = input.getIntOr("FrameHeight" + i, 0);
+                int[] pixels = input.getIntArray("FramePixels" + i).orElse(EMPTY);
+                Frame frame = new Frame(width, height, pixels);
+                if (frame.isValid()) {
+                    frames.add(frame);
+                }
+            }
+        } else {
+            // 0.4.0 及更早的存档只有单张图片
+            int width = input.getIntOr("Width", 0);
+            int height = input.getIntOr("Height", 0);
+            int[] pixels = input.getIntArray("Pixels").orElse(EMPTY);
+            Frame frame = new Frame(width, height, pixels);
+            if (frame.isValid()) {
+                frames.add(frame);
+            }
         }
     }
 
@@ -60,23 +102,48 @@ public class PhotoBlockEntity extends BlockEntity {
     }
 
     public boolean hasImage() {
-        return pixels.length > 0;
+        return !frames.isEmpty();
     }
 
+    public int getFrameCount() {
+        return frames.size();
+    }
+
+    public Frame getFrame(int index) {
+        return index >= 0 && index < frames.size() ? frames.get(index) : null;
+    }
+
+    public int getIntervalTicks() {
+        return intervalTicks;
+    }
+
+    /** 兼容单图调用方：没有画面时返回空帧。 */
     public int getWidth() {
-        return width;
+        return frames.isEmpty() ? 0 : frames.get(0).width();
     }
 
     public int getHeight() {
-        return height;
+        return frames.isEmpty() ? 0 : frames.get(0).height();
     }
 
     public int[] getPixels() {
-        return pixels;
+        return frames.isEmpty() ? EMPTY : frames.get(0).pixels();
     }
 
     public Direction getFacing() {
         return Direction.from2DDataValue(facing);
+    }
+
+    public MediaStyle getStyle() {
+        return style;
+    }
+
+    public void setStyle(MediaStyle newStyle) {
+        this.style = newStyle == null ? MediaStyle.DEFAULT : newStyle;
+        setChanged();
+        if (level != null && !level.isClientSide()) {
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        }
     }
 
     public long getLastParticleTick() {
@@ -87,22 +154,35 @@ public class PhotoBlockEntity extends BlockEntity {
         this.lastParticleTick = tick;
     }
 
-    public void setImage(int newWidth, int newHeight, int[] newPixels, Direction newFacing) {
-        if (newWidth <= 0 || newHeight <= 0 || newWidth > MAX_SIDE || newHeight > MAX_SIDE
-                || newPixels.length != newWidth * newHeight) {
-            this.width = 0;
-            this.height = 0;
-            this.pixels = EMPTY;
-        } else {
-            this.width = newWidth;
-            this.height = newHeight;
-            this.pixels = newPixels.clone();
-            this.facing = newFacing.get2DDataValue();
+    public void setImage(int newWidth, int newHeight, int[] newPixels, Direction newFacing, MediaStyle newStyle) {
+        List<Frame> single = new ArrayList<>(1);
+        Frame frame = new Frame(newWidth, newHeight, newPixels);
+        if (frame.isValid()) {
+            single.add(frame);
         }
+        setAlbum(single, intervalTicks, newFacing, newStyle);
+    }
+
+    public void setAlbum(List<Frame> newFrames, int newIntervalTicks, Direction newFacing, MediaStyle newStyle) {
+        frames.clear();
+        if (newFrames != null) {
+            for (Frame frame : newFrames) {
+                if (frame != null && frame.isValid() && frames.size() < MAX_FRAMES) {
+                    frames.add(new Frame(frame.width(), frame.height(), frame.pixels().clone()));
+                }
+            }
+        }
+        intervalTicks = clampInterval(newIntervalTicks);
+        facing = newFacing.get2DDataValue();
+        style = newStyle == null ? MediaStyle.DEFAULT : newStyle;
         this.lastParticleTick = Long.MIN_VALUE;
         setChanged();
         if (level != null && !level.isClientSide()) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
+    }
+
+    private static int clampInterval(int ticks) {
+        return Math.max(MIN_INTERVAL_TICKS, Math.min(MAX_INTERVAL_TICKS, ticks));
     }
 }
