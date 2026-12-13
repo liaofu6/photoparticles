@@ -170,8 +170,30 @@ public final class WebCapture {
             unsupported = true;
             throw new IllegalStateException("没有找到 Edge 或 Chrome");
         }
+        Throwable lastFailure = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                return launch(browser);
+            } catch (Throwable e) {
+                lastFailure = e;
+                PhotoParticlesMod.LOGGER.warn("browser launch attempt {} failed: {}", attempt + 1, e.toString());
+                closeBrowser();
+                sleep(500L);
+            }
+        }
+        throw new IllegalStateException("浏览器启动失败："
+                + (lastFailure == null ? "未知原因" : lastFailure.getMessage()));
+    }
+
+    /**
+     * 自己挑一个空闲端口交给浏览器，然后轮询 HTTP 接口等它真正就绪。
+     * 不依赖配置目录里的 DevToolsActivePort：Edge 的启动外壳会自我重启并先退出，
+     * 按进程存活或端口文件判断很容易误判成启动失败。
+     */
+    private static CdpConnection launch(String browser) throws Exception {
+        int port = freePort();
         Path profile = Path.of(System.getProperty("java.io.tmpdir"),
-                "photoparticles-web-" + ProcessHandle.current().pid());
+                "photoparticles-web-" + ProcessHandle.current().pid() + "-" + System.currentTimeMillis());
         Files.createDirectories(profile);
         List<String> command = new ArrayList<>();
         command.add(browser);
@@ -183,7 +205,7 @@ public final class WebCapture {
         command.add("--no-default-browser-check");
         command.add("--disable-extensions");
         command.add("--disable-sync");
-        command.add("--remote-debugging-port=0");
+        command.add("--remote-debugging-port=" + port);
         command.add("--user-data-dir=" + profile.toAbsolutePath());
         command.add("about:blank");
         ProcessBuilder builder = new ProcessBuilder(command);
@@ -192,27 +214,14 @@ public final class WebCapture {
         process = builder.start();
         Runtime.getRuntime().addShutdownHook(new Thread(WebCapture::closeBrowser, "photoparticles-web-shutdown"));
 
-        Path portFile = profile.resolve("DevToolsActivePort");
-        long deadline = System.currentTimeMillis() + 25000L;
-        String port = null;
-        String path = null;
-        while (System.currentTimeMillis() < deadline && process.isAlive()) {
-            if (Files.isRegularFile(portFile)) {
-                List<String> lines = Files.readAllLines(portFile, StandardCharsets.UTF_8);
-                if (lines.size() >= 2) {
-                    port = lines.get(0).trim();
-                    path = lines.get(1).trim();
-                    break;
-                }
-            }
-            sleep(200L);
+        String versionJson = waitForDevTools(port);
+        String wsUrl = jsonString(versionJson, "webSocketDebuggerUrl");
+        if (wsUrl == null || wsUrl.isEmpty()) {
+            throw new IllegalStateException("浏览器没有开放调试接口");
         }
-        if (port == null || path == null) {
-            closeBrowser();
-            throw new IllegalStateException("浏览器启动超时");
-        }
-        String wsUrl = "ws://127.0.0.1:" + port + path;
-        HttpClient client = HttpClient.newHttpClient();
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(3))
+                .build();
         CdpConnection cdp = new CdpConnection(null);
         WebSocket socket = client.newWebSocketBuilder()
                 .buildAsync(URI.create(wsUrl), new Listener(cdp))
@@ -220,6 +229,40 @@ public final class WebCapture {
         cdp.attach(socket);
         connection = cdp;
         return connection;
+    }
+
+    private static String waitForDevTools(int port) throws Exception {
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(2))
+                .build();
+        URI uri = URI.create("http://127.0.0.1:" + port + "/json/version");
+        long deadline = System.currentTimeMillis() + 45000L;
+        String lastError = "";
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder(uri)
+                        .timeout(java.time.Duration.ofSeconds(2))
+                        .GET()
+                        .build();
+                java.net.http.HttpResponse<String> response =
+                        client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() == 200 && response.body().contains("webSocketDebuggerUrl")) {
+                    return response.body();
+                }
+                lastError = "HTTP " + response.statusCode();
+            } catch (Throwable e) {
+                lastError = e.getClass().getSimpleName();
+            }
+            sleep(250L);
+        }
+        throw new IllegalStateException("浏览器在 45 秒内没有就绪（" + lastError + "）");
+    }
+
+    private static int freePort() throws Exception {
+        try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
+            socket.setReuseAddress(true);
+            return socket.getLocalPort();
+        }
     }
 
     private static synchronized void closeBrowser() {
@@ -231,6 +274,10 @@ public final class WebCapture {
             connection = null;
         }
         if (process != null) {
+            try {
+                process.descendants().forEach(ProcessHandle::destroyForcibly);
+            } catch (Throwable ignored) {
+            }
             try {
                 process.destroy();
                 if (!process.waitFor(3, TimeUnit.SECONDS)) {
@@ -303,14 +350,28 @@ public final class WebCapture {
         return builder.toString();
     }
 
-    /** 从返回的 JSON 里取第一个字符串字段，足够应付 DevTools 的固定结构。 */
+    /** 从返回的 JSON 里取字符串字段，允许冒号前后有空白（Edge 的 /json/version 是带缩进的）。 */
     private static String jsonString(String json, String key) {
-        String needle = "\"" + key + "\":\"";
+        String needle = "\"" + key + "\"";
         int start = json.indexOf(needle);
         if (start < 0) {
             return null;
         }
         int index = start + needle.length();
+        while (index < json.length() && Character.isWhitespace(json.charAt(index))) {
+            index++;
+        }
+        if (index >= json.length() || json.charAt(index) != ':') {
+            return null;
+        }
+        index++;
+        while (index < json.length() && Character.isWhitespace(json.charAt(index))) {
+            index++;
+        }
+        if (index >= json.length() || json.charAt(index) != '"') {
+            return null;
+        }
+        index++;
         StringBuilder builder = new StringBuilder();
         while (index < json.length()) {
             char c = json.charAt(index);

@@ -39,7 +39,7 @@ MP4 audio tracks play too. The AAC track is decoded, downmixed to mono and resam
 
 ## Installation
 
-Drop `build/libs/photoparticles-0.9.0.jar` into `.minecraft/mods`. Fabric API must be there as well.
+Drop `build/libs/photoparticles-0.9.1.jar` into `.minecraft/mods`. Fabric API must be there as well.
 
 ## Building
 

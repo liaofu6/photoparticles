@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.1
+
+- Fixed the Web Block failing with "browser startup timed out" in game. The browser is now started on a fixed free port and confirmed through the HTTP DevTools endpoint, instead of watching the profile's DevToolsActivePort file and the launcher process — Edge's relaunch stub exits early and made that check give up too soon.
+
+- DevTools responses are now parsed allowing whitespace after the colon, since Edge pretty-prints /json/version.
+
+- Browser startup is retried once, waits up to 45 seconds, uses a fresh profile per launch, and kills leftover child processes on close.
+
 ## 0.9.0
 
 - New Web Block: right-click, type a URL, and the page is rendered by a real Chromium engine and shown on the block.
@@ -93,6 +101,14 @@
 ***
 
 # 更新日志
+
+## 0.9.1
+
+- 修复网页方块在游戏里报“浏览器启动超时”的问题。改为固定挑一个空闲端口启动浏览器，再用 HTTP 调试接口确认就绪，不再盯配置目录里的 DevToolsActivePort 文件和启动外壳进程——Edge 的启动外壳会先退出，导致判断过早放弃。
+
+- 解析 DevTools 返回时允许冒号后有空格，Edge 的 /json/version 是带缩进的。
+
+- 浏览器启动失败会自动重试一次，最长等 45 秒，每次用全新配置目录，关闭时连带结束子进程。
 
 ## 0.9.0
 
