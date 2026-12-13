@@ -17,9 +17,13 @@ public final class PhotoBlockEntities {
     private static final ResourceKey<BlockEntityType<?>> VIDEO_KEY = ResourceKey.create(
             Registries.BLOCK_ENTITY_TYPE,
             Identifier.fromNamespaceAndPath(PhotoParticlesMod.MOD_ID, "video_block"));
+    private static final ResourceKey<BlockEntityType<?>> WEB_KEY = ResourceKey.create(
+            Registries.BLOCK_ENTITY_TYPE,
+            Identifier.fromNamespaceAndPath(PhotoParticlesMod.MOD_ID, "web_block"));
 
     public static BlockEntityType<PhotoBlockEntity> PHOTO_BLOCK_ENTITY;
     public static BlockEntityType<VideoBlockEntity> VIDEO_BLOCK_ENTITY;
+    public static BlockEntityType<WebBlockEntity> WEB_BLOCK_ENTITY;
 
     private PhotoBlockEntities() {
     }
@@ -33,5 +37,9 @@ public final class PhotoBlockEntities {
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
                 VIDEO_KEY,
                 new BlockEntityType<>(VideoBlockEntity::new, Set.of(PhotoParticlesMod.VIDEO_BLOCK)));
+        WEB_BLOCK_ENTITY = Registry.register(
+                BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                WEB_KEY,
+                new BlockEntityType<>(WebBlockEntity::new, Set.of(PhotoParticlesMod.WEB_BLOCK)));
     }
 }

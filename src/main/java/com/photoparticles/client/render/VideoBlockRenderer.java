@@ -35,7 +35,6 @@ import net.minecraft.util.LightCoordsUtil;
 public class VideoBlockRenderer implements BlockEntityRenderer<VideoBlockEntity, VideoBlockRenderer.State> {
     private static final int MAX_SIDE = 224;
     private static final int MAX_FRAMES = 60;
-    private static final int TICKS_PER_FRAME = 2;
     private static final Map<BlockPos, VideoTexture> CACHE = new HashMap<>();
     private static final java.util.Set<BlockPos> LOADING = new java.util.HashSet<>();
 
@@ -52,6 +51,15 @@ public class VideoBlockRenderer implements BlockEntityRenderer<VideoBlockEntity,
         state.source = blockEntity.getSource();
         state.version = blockEntity.getDataVersion();
         state.facing = blockEntity.getFacing();
+        state.style = blockEntity.getStyle();
+        state.speedPercent = blockEntity.getSpeedPercent();
+        state.looping = blockEntity.isLooping();
+        state.paused = blockEntity.isPaused();
+        state.anchorPos = blockEntity.getAnchorPos();
+        state.anchorTick = blockEntity.getAnchorTick();
+        if (!state.source.isEmpty()) {
+            com.photoparticles.client.audio.VideoAudioPlayer.track(state.pos);
+        }
     }
 
     @Override
@@ -81,9 +89,19 @@ public class VideoBlockRenderer implements BlockEntityRenderer<VideoBlockEntity,
         }
 
         int frameIndex = 0;
-        if (Minecraft.getInstance().level != null) {
-            long ticks = Minecraft.getInstance().level.getGameTime();
-            frameIndex = (int) ((ticks / TICKS_PER_FRAME) % video.frames.size());
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level != null) {
+            long ticks = minecraft.level.getGameTime();
+            double position = state.anchorPos;
+            if (!state.paused) {
+                position += (ticks - state.anchorTick) * state.speedPercent / 200.0D;
+            }
+            int count = video.frames.size();
+            if (state.looping) {
+                frameIndex = (int) Math.floor(((position % count) + count) % count);
+            } else {
+                frameIndex = (int) Math.min(count - 1, Math.floor(Math.max(0.0D, position)));
+            }
         }
         if (frameIndex != video.lastFrame) {
             int[] pixels = video.frames.get(frameIndex);
@@ -100,11 +118,12 @@ public class VideoBlockRenderer implements BlockEntityRenderer<VideoBlockEntity,
         double rightX = normal.getStepZ();
         double rightZ = -normal.getStepX();
         float pixel = PhotoBlockRenderer.PIXEL_SIZE;
-        double planeWidth = video.width * (double) pixel;
-        double planeHeight = video.height * (double) pixel;
-        double centerX = 0.5D + normal.getStepX() * 0.55D;
-        double centerZ = 0.5D + normal.getStepZ() * 0.55D;
-        double bottomY = 1.02D;
+        double scale = state.style.scaleFactor();
+        double planeWidth = video.width * (double) pixel * scale;
+        double planeHeight = video.height * (double) pixel * scale;
+        double centerX = 0.5D + normal.getStepX() * 0.55D + rightX * state.style.offsetBlocksX();
+        double centerZ = 0.5D + normal.getStepZ() * 0.55D + rightZ * state.style.offsetBlocksX();
+        double bottomY = 1.02D + state.style.offsetBlocksY();
         double x0 = centerX - rightX * planeWidth / 2.0D;
         double z0 = centerZ - rightZ * planeWidth / 2.0D;
         double x1 = centerX + rightX * planeWidth / 2.0D;
@@ -113,19 +132,20 @@ public class VideoBlockRenderer implements BlockEntityRenderer<VideoBlockEntity,
         float nx = normal.getStepX();
         float nz = normal.getStepZ();
         int light = LightCoordsUtil.FULL_BRIGHT;
+        int color = state.style.vertexColor();
 
         collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(video.id), (pose, buffer) -> {
             buffer.addVertex(pose, (float) x0, (float) bottomY, (float) z0)
-                    .setColor(0xFFFFFFFF).setUv(0.0F, 1.0F)
+                    .setColor(color).setUv(0.0F, 1.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, 0.0F, nz);
             buffer.addVertex(pose, (float) x1, (float) bottomY, (float) z1)
-                    .setColor(0xFFFFFFFF).setUv(1.0F, 1.0F)
+                    .setColor(color).setUv(1.0F, 1.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, 0.0F, nz);
             buffer.addVertex(pose, (float) x1, (float) y1, (float) z1)
-                    .setColor(0xFFFFFFFF).setUv(1.0F, 0.0F)
+                    .setColor(color).setUv(1.0F, 0.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, 0.0F, nz);
             buffer.addVertex(pose, (float) x0, (float) y1, (float) z0)
-                    .setColor(0xFFFFFFFF).setUv(0.0F, 0.0F)
+                    .setColor(color).setUv(0.0F, 0.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, 0.0F, nz);
         });
     }
@@ -315,5 +335,11 @@ public class VideoBlockRenderer implements BlockEntityRenderer<VideoBlockEntity,
         public String source = "";
         public int version;
         public Direction facing = Direction.SOUTH;
+        public com.photoparticles.block.MediaStyle style = com.photoparticles.block.MediaStyle.DEFAULT;
+        public int speedPercent = 100;
+        public boolean looping = true;
+        public boolean paused = false;
+        public double anchorPos = 0.0D;
+        public long anchorTick = 0L;
     }
 }

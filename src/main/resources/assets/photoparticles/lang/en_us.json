@@ -1,4 +1,5 @@
 {
   "block.photoparticles.photo_block": "Photo Block",
-  "block.photoparticles.video_block": "Video Block"
+  "block.photoparticles.video_block": "Video Block",
+  "block.photoparticles.web_block": "Web Block"
 }

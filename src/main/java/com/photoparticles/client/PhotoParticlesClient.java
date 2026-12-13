@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -40,14 +41,52 @@ public class PhotoParticlesClient implements ClientModInitializer {
     public void onInitializeClient() {
         BlockEntityRenderers.register(PhotoBlockEntities.PHOTO_BLOCK_ENTITY, context -> new PhotoBlockRenderer());
         BlockEntityRenderers.register(PhotoBlockEntities.VIDEO_BLOCK_ENTITY, context -> new VideoBlockRenderer());
+        registerWebRenderer();
 
         ClientPlayNetworking.registerGlobalReceiver(VideoDataPayload.TYPE, (payload, context) ->
                 context.client().execute(() -> {
-                    VideoDataCache.put(payload.pos(), payload.version(), payload.data());
+                    VideoDataCache.put(payload.pos(), payload.version(), payload.data(), payload.audio());
+                    com.photoparticles.client.audio.VideoAudioPlayer.track(payload.pos());
                     notifyPlayer("收到视频数据 " + String.format("%.2f", payload.data().length / 1048576.0D) + " MB");
                 }));
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> VideoJobs.tick());
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register(
+                (world, chunk) -> {
+                    for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
+                        if (blockEntity instanceof com.photoparticles.block.VideoBlockEntity video
+                                && video.getSource() != null && !video.getSource().isEmpty()) {
+                            com.photoparticles.client.audio.VideoAudioPlayer.track(blockEntity.getBlockPos());
+                        } else if (blockEntity instanceof com.photoparticles.block.WebBlockEntity web
+                                && !web.getUrl().isEmpty()) {
+                            com.photoparticles.client.web.WebAutoRefresh.track(blockEntity.getBlockPos());
+                        }
+                    }
+                });
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_UNLOAD.register(
+                (world, chunk) -> {
+                    com.photoparticles.client.audio.VideoAudioPlayer.untrackChunk(chunk);
+                    com.photoparticles.client.web.WebAutoRefresh.untrackChunk(chunk);
+                });
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            VideoJobs.tick();
+            com.photoparticles.client.audio.VideoAudioPlayer.tick();
+            com.photoparticles.client.web.WebAutoRefresh.tick();
+        });
+    }
+
+    /** 网页方块复用照片渲染器：像素存储和绘制方式完全一样。 */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static void registerWebRenderer() {
+        BlockEntityRenderers.register(PhotoBlockEntities.WEB_BLOCK_ENTITY,
+                context -> (net.minecraft.client.renderer.blockentity.BlockEntityRenderer) new PhotoBlockRenderer());
+    }
+
+    public static void openWebScreen(BlockPos pos) {
+        if (!ensureSupported()) {
+            return;
+        }
+        Minecraft.getInstance().setScreenAndShow(new WebBlockScreen(pos));
     }
 
     public static void openUploadScreen(BlockPos pos) {
@@ -62,6 +101,18 @@ public class PhotoParticlesClient implements ClientModInitializer {
             return;
         }
         Minecraft.getInstance().setScreenAndShow(new PhotoUploadScreen(pos, true));
+    }
+
+    /** 潜行右键：快速暂停/继续视频。 */
+    public static void toggleVideoPause(BlockPos pos) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null || minecraft.getConnection() == null) {
+            return;
+        }
+        if (minecraft.level.getBlockEntity(pos) instanceof com.photoparticles.block.VideoBlockEntity video) {
+            ClientPlayNetworking.send(new com.photoparticles.network.VideoControlPayload(
+                    pos, video.getSpeedPercent(), video.isLooping(), !video.isPaused(), false));
+        }
     }
 
     private static boolean ensureSupported() {

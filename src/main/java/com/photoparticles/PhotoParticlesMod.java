@@ -3,6 +3,7 @@ package com.photoparticles;
 import com.photoparticles.block.PhotoBlock;
 import com.photoparticles.block.PhotoBlockEntities;
 import com.photoparticles.block.VideoBlock;
+import com.photoparticles.block.WebBlock;
 import com.photoparticles.network.PhotoNetwork;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
@@ -25,11 +26,14 @@ public class PhotoParticlesMod implements ModInitializer {
     public static Item PHOTO_BLOCK_ITEM;
     public static Block VIDEO_BLOCK;
     public static Item VIDEO_BLOCK_ITEM;
+    public static Block WEB_BLOCK;
+    public static Item WEB_BLOCK_ITEM;
 
     @Override
     public void onInitialize() {
         PhotoBlock.register();
         VideoBlock.register();
+        WebBlock.register();
         PhotoBlockEntities.register();
         PhotoNetwork.register();
 
@@ -37,6 +41,7 @@ public class PhotoParticlesMod implements ModInitializer {
                 .register(output -> {
                     output.accept(PHOTO_BLOCK_ITEM);
                     output.accept(VIDEO_BLOCK_ITEM);
+                    output.accept(WEB_BLOCK_ITEM);
                 });
 
         LOGGER.info("Photo Particles initialized");

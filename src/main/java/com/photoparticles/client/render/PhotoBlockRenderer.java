@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.photoparticles.PhotoParticlesMod;
 import com.photoparticles.block.PhotoBlockEntity;
+import com.photoparticles.block.MediaStyle;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
@@ -47,7 +49,7 @@ public class PhotoBlockRenderer implements BlockEntityRenderer<PhotoBlockEntity,
         return imageSupport;
     }
 
-    private static final Map<BlockPos, TextureEntry> TEXTURES = new HashMap<>();
+    private static final Map<BlockPos, java.util.List<TextureEntry>> TEXTURES = new HashMap<>();
 
     @Override
     public State createRenderState() {
@@ -59,30 +61,47 @@ public class PhotoBlockRenderer implements BlockEntityRenderer<PhotoBlockEntity,
                                    Vec3 cameraPos, ModelFeatureRenderer.CrumblingOverlay overlay) {
         BlockEntityRenderState.extractBase(blockEntity, state, overlay);
         state.pos = blockEntity.getBlockPos();
-        state.width = blockEntity.getWidth();
-        state.height = blockEntity.getHeight();
-        state.pixels = blockEntity.getPixels();
+        state.frames.clear();
+        for (int i = 0; i < blockEntity.getFrameCount(); i++) {
+            PhotoBlockEntity.Frame frame = blockEntity.getFrame(i);
+            if (frame != null && frame.isValid()) {
+                state.frames.add(frame);
+            }
+        }
+        state.intervalTicks = Math.max(1, blockEntity.getIntervalTicks());
         state.facing = blockEntity.getFacing();
+        state.style = blockEntity.getStyle();
+        if (blockEntity instanceof com.photoparticles.block.WebBlockEntity) {
+            com.photoparticles.client.web.WebAutoRefresh.track(state.pos);
+        }
     }
 
     @Override
     public void submit(State state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState cameraState) {
-        if (state.width <= 0 || state.height <= 0 || state.pixels.length != state.width * state.height) {
+        if (state.frames.isEmpty()) {
             return;
         }
         if (!imageSupportAvailable()) {
             return;
         }
-        Identifier texture = textureFor(state.pos, state.width, state.height, state.pixels);
+        pruneTextures(state.pos, state.frames.size());
+        int index = 0;
+        if (state.frames.size() > 1 && Minecraft.getInstance().level != null) {
+            long ticks = Minecraft.getInstance().level.getGameTime();
+            index = (int) ((ticks / state.intervalTicks) % state.frames.size());
+        }
+        PhotoBlockEntity.Frame frame = state.frames.get(index);
+        Identifier texture = textureFor(state.pos, index, frame);
 
         Direction normal = state.facing;
         double rightX = normal.getStepZ();
         double rightZ = -normal.getStepX();
-        double planeWidth = state.width * (double) PIXEL_SIZE;
-        double planeHeight = state.height * (double) PIXEL_SIZE;
-        double centerX = 0.5D + normal.getStepX() * 0.55D;
-        double centerZ = 0.5D + normal.getStepZ() * 0.55D;
-        double bottomY = 1.02D;
+        double scale = state.style.scaleFactor();
+        double planeWidth = frame.width() * PIXEL_SIZE * scale;
+        double planeHeight = frame.height() * PIXEL_SIZE * scale;
+        double centerX = 0.5D + normal.getStepX() * 0.55D + rightX * state.style.offsetBlocksX();
+        double centerZ = 0.5D + normal.getStepZ() * 0.55D + rightZ * state.style.offsetBlocksX();
+        double bottomY = 1.02D + state.style.offsetBlocksY();
         double x0 = centerX - rightX * planeWidth / 2.0D;
         double z0 = centerZ - rightZ * planeWidth / 2.0D;
         double x1 = centerX + rightX * planeWidth / 2.0D;
@@ -91,30 +110,39 @@ public class PhotoBlockRenderer implements BlockEntityRenderer<PhotoBlockEntity,
         float nx = normal.getStepX();
         float nz = normal.getStepZ();
         int light = LightCoordsUtil.FULL_BRIGHT;
+        int color = state.style.vertexColor();
 
         collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(texture), (pose, buffer) -> {
             buffer.addVertex(pose, (float) x0, (float) bottomY, (float) z0)
-                    .setColor(0xFFFFFFFF).setUv(0.0F, 1.0F)
+                    .setColor(color).setUv(0.0F, 1.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, 0.0F, nz);
             buffer.addVertex(pose, (float) x1, (float) bottomY, (float) z1)
-                    .setColor(0xFFFFFFFF).setUv(1.0F, 1.0F)
+                    .setColor(color).setUv(1.0F, 1.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, 0.0F, nz);
             buffer.addVertex(pose, (float) x1, (float) y1, (float) z1)
-                    .setColor(0xFFFFFFFF).setUv(1.0F, 0.0F)
+                    .setColor(color).setUv(1.0F, 0.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, 0.0F, nz);
             buffer.addVertex(pose, (float) x0, (float) y1, (float) z0)
-                    .setColor(0xFFFFFFFF).setUv(0.0F, 0.0F)
+                    .setColor(color).setUv(0.0F, 0.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, 0.0F, nz);
         });
     }
 
-    private static Identifier textureFor(BlockPos pos, int width, int height, int[] pixels) {
-        TextureEntry entry = TEXTURES.get(pos);
-        if (entry != null && entry.pixels == pixels) {
+    private static Identifier textureFor(BlockPos pos, int index, PhotoBlockEntity.Frame frame) {
+        java.util.List<TextureEntry> list = TEXTURES.computeIfAbsent(pos, key -> new ArrayList<>());
+        while (list.size() <= index) {
+            list.add(null);
+        }
+        TextureEntry entry = list.get(index);
+        if (entry != null && entry.pixels == frame.pixels()
+                && entry.width == frame.width() && entry.height == frame.height()) {
             return entry.id;
         }
         Identifier id = entry != null ? entry.id : Identifier.fromNamespaceAndPath("photoparticles",
-                "dyn/photo_" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ());
+                "dyn/photo_" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ() + "_" + index);
+        int width = frame.width();
+        int height = frame.height();
+        int[] pixels = frame.pixels();
         NativeImage image = new NativeImage(width, height, true);
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
@@ -126,8 +154,22 @@ public class PhotoBlockRenderer implements BlockEntityRenderer<PhotoBlockEntity,
             entry.texture.close();
         }
         Minecraft.getInstance().getTextureManager().register(id, texture);
-        TEXTURES.put(pos, new TextureEntry(id, texture, pixels));
+        list.set(index, new TextureEntry(id, texture, pixels, width, height));
         return id;
+    }
+
+    /** 方块换成更少的帧时，把多出来的纹理关掉。 */
+    private static void pruneTextures(BlockPos pos, int frameCount) {
+        java.util.List<TextureEntry> list = TEXTURES.get(pos);
+        if (list == null || list.size() <= frameCount) {
+            return;
+        }
+        for (int i = list.size() - 1; i >= frameCount; i--) {
+            TextureEntry entry = list.remove(i);
+            if (entry != null) {
+                entry.texture.close();
+            }
+        }
     }
 
     public static int toAbgr(int argb) {
@@ -137,14 +179,14 @@ public class PhotoBlockRenderer implements BlockEntityRenderer<PhotoBlockEntity,
                 | ((argb >>> 16) & 0xFF);
     }
 
-    private record TextureEntry(Identifier id, DynamicTexture texture, int[] pixels) {
+    private record TextureEntry(Identifier id, DynamicTexture texture, int[] pixels, int width, int height) {
     }
 
     public static class State extends BlockEntityRenderState {
         public BlockPos pos = BlockPos.ZERO;
-        public int width;
-        public int height;
-        public int[] pixels = new int[0];
+        public final java.util.List<PhotoBlockEntity.Frame> frames = new ArrayList<>();
+        public int intervalTicks = 60;
         public Direction facing = Direction.SOUTH;
+        public MediaStyle style = MediaStyle.DEFAULT;
     }
 }
