@@ -16,6 +16,8 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 public class PhotoBlockEntity extends BlockEntity {
     public static final int MAX_SIDE = 384;
+    /** 网页方块的截图可以更大，方块里的帧校验要放宽到这个尺寸。 */
+    public static final int MAX_FRAME_SIDE = 1024;
     public static final int MAX_FRAMES = 8;
     public static final int MIN_INTERVAL_TICKS = 20;
     public static final int MAX_INTERVAL_TICKS = 400;
@@ -24,7 +26,7 @@ public class PhotoBlockEntity extends BlockEntity {
     /** 一帧画面。多帧按 intervalTicks 轮播，单张图片就是只有一帧的相册。 */
     public record Frame(int width, int height, int[] pixels) {
         public boolean isValid() {
-            return width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE
+            return width > 0 && height > 0 && width <= MAX_FRAME_SIDE && height <= MAX_FRAME_SIDE
                     && pixels != null && pixels.length == width * height;
         }
     }

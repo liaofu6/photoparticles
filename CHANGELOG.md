@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+
+- Fixed Web Block uploads being stored as 0×0. Frame validation still used the photo limit of 384 px, so any capture wider than that was rejected and the block ended up empty; the frame limit is now 1024 px while photo uploads keep their own 384 px limit.
+
 ## 0.9.1
 
 - Fixed the Web Block failing with "browser startup timed out" in game. The browser is now started on a fixed free port and confirmed through the HTTP DevTools endpoint, instead of watching the profile's DevToolsActivePort file and the launcher process — Edge's relaunch stub exits early and made that check give up too soon.
@@ -101,6 +105,10 @@
 ***
 
 # 更新日志
+
+## 0.9.2
+
+- 修复网页方块发送后变成 0×0 的问题。帧校验还在用照片的 384 像素上限，宽于 384 的截图会被直接判为无效，方块最后是空的；现在帧上限放宽到 1024，照片上传仍然限制 384。
 
 ## 0.9.1
 
